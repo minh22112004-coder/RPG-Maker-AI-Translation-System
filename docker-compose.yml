@@ -1,0 +1,127 @@
+# ---------------------------------------------------------------------------
+# RPG Maker AI Translation System — Docker Compose
+#
+# ── Quick start (3 bước) ────────────────────────────────────────────────────
+#  1. Copy file game vào ./data/
+#  2. Chỉnh MODEL_NAME và SOURCE_LANG trong phần environment bên dưới
+#  3. docker compose up --build
+#
+# Services:
+#   inference-server  – Ollama LLM server (NVIDIA GPU)
+#   ollama-init       – Tự động pull model lần đầu chạy
+#   translator-app    – Python app dịch thuật
+# ---------------------------------------------------------------------------
+
+version: "3.9"
+
+x-ollama-env: &ollama-env
+  OLLAMA_HOST: http://inference-server:11434
+
+services:
+
+  # ── 1. Ollama inference server ───────────────────────────────────────────
+  inference-server:
+    image: ollama/ollama:latest
+    container_name: rpg_inference_server
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama     # Model được lưu vào đây, chỉ pull 1 lần
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 20s
+
+  # ── 2. Auto pull model (chỉ chạy 1 lần, bỏ qua nếu đã có) ──────────────
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: rpg_ollama_init
+    restart: "no"
+    depends_on:
+      inference-server:
+        condition: service_healthy
+    environment:
+      <<: *ollama-env
+      # ★ Đổi tên model tại đây nếu cần (phải khớp với engine.model trong settings.yaml)
+      MODEL_NAME: "dolphin-llama3:8b"
+    entrypoint: >
+      /bin/sh -c "
+        echo '[ollama-init] Checking model...' &&
+        ollama list | grep -q \"$$MODEL_NAME\" &&
+        echo '[ollama-init] Model already exists, skipping pull.' ||
+        (echo '[ollama-init] Pulling model...' && ollama pull $$MODEL_NAME)
+      "
+
+  # ── 3. Python translation application ───────────────────────────────────
+  translator-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: rpg_translator_app
+    restart: "no"
+    depends_on:
+      ollama-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./config:/app/config      # Chỉnh settings.yaml và glossary.json tại đây
+      - ./logs:/app/logs          # Log được lưu ra host
+      # ★ Mount thư mục data thật từ host vào /app/data trong container
+      - D:/Project/AI/AI-Translation/tools/translate/data/input:/app/data
+      # ★ Mount output folder riêng (tránh ghi đè source)
+      - ./data/output:/app/data-output
+    environment:
+      <<: *ollama-env
+      # Ghi đè engine URL sang inference-server nội bộ
+      ENGINE_BASE_URL: "http://inference-server:11434"
+      # ★ Đổi ngôn ngữ nguồn nếu cần: "ja" hoặc "en"
+      SOURCE_LANG: "en"
+      # Override data_folder sang path bên trong container
+      DATA_FOLDER: "/app/data"
+      # Override output_folder sang path bên trong container
+      OUTPUT_FOLDER: "/app/data-output"
+    # Mặc định: scan + dịch toàn bộ
+    # Đổi command để chạy chế độ khác:
+    #   command: ["--scan-only"]
+    #   command: ["--skip-scan"]
+    #   command: ["--reset-glossary"]
+    #   command: ["--async-mode", "--skip-scan"]
+
+  # ── Optional: vLLM (thay thế Ollama, uncomment để dùng) ─────────────────
+  # vllm-server:
+  #   image: vllm/vllm-openai:latest
+  #   container_name: rpg_vllm_server
+  #   restart: unless-stopped
+  #   ports:
+  #     - "8000:8000"
+  #   volumes:
+  #     - vllm_models:/root/.cache/huggingface
+  #   command: ["--model", "mistralai/Mistral-7B-Instruct-v0.2", "--host", "0.0.0.0"]
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: all
+  #             capabilities: [gpu]
+
+# ---------------------------------------------------------------------------
+# Named volumes
+# ---------------------------------------------------------------------------
+volumes:
+  ollama_models:
+    driver: local
+  # vllm_models:
+  #   driver: local

@@ -1,0 +1,46 @@
+# ---------------------------------------------------------------------------
+# RPG Maker AI Translation System — Application Configuration
+# Edit this file to customise your translation pipeline.
+# ---------------------------------------------------------------------------
+
+# ── Inference engine ────────────────────────────────────────────────────────
+engine:
+  provider: "ollama"          # "ollama" | "vllm" | "openai"
+  base_url: "http://localhost:11434"   # Ollama default; change for vLLM (8000) or OpenAI
+  model: "dolphin-llama3:8b"          # Model tag registered in Ollama / vLLM
+  timeout: 120.0              # HTTP request timeout (seconds)
+  temperature: 0.2            # Sampling temperature (lower = more deterministic)
+  max_tokens: 2048            # Max tokens to generate per request
+  # api_key: ""               # Required for OpenAI provider; or set OPENAI_API_KEY env var
+
+# ── Translation behaviour ───────────────────────────────────────────────────
+translation:
+  source_lang: "en"           # Source language: "ja" (Japanese) | "en" (English)
+  target_lang: "vi"           # Target language code (e.g. "vi", "en", "zh")
+  batch_size: 4               # Max strings per LLM request (8B models: 3–5 recommended)
+  max_batch_chars: 1200       # Max characters per LLM request
+  max_retries: 5              # Retry attempts on malformed LLM output
+  request_delay: 0.1          # Seconds to wait between requests (throttle)
+  async_concurrency: 4        # Max parallel async requests (vLLM / OpenAI)
+  length_ratio: 1.3            # Max translated/original length ratio (1.3 = 130%). Triggers shorten retry if exceeded.
+
+# ── File paths ──────────────────────────────────────────────────────────────
+paths:
+  data_folder: "D:/Project/AI/AI-Translation/tools/translate/data/input"
+  file_pattern: "Map*.json"   # Glob pattern for source files
+  output_folder: "D:/Project/Translate_Machine/data/output"  # Output riêng, không ghi đè source
+  glossary_file: "config/glossary.json"
+  log_file: "logs/translate.log"
+  start_file: "Map001.json"   # First file to process ("" = from the beginning)
+  end_file: "Map002.json"     # Last file to process  ("" = to the end)
+
+# ── Pre-scan / Glossary ─────────────────────────────────────────────────────
+scanner:
+  enabled: true               # Run pre-scan before translation
+  min_occurrences: 3          # Minimum times a term must appear to be a candidate
+  chunk_size: 30              # Terms per LLM glossary-building request
+  rebuild_if_exists: false    # Re-build glossary even if glossary_file already exists
+
+# ── Logging ─────────────────────────────────────────────────────────────────
+logging:
+  level: "INFO"               # "DEBUG" | "INFO" | "WARNING" | "ERROR"

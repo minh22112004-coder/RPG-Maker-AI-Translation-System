@@ -1,0 +1,14 @@
+# RPG Maker AI Translation System — Python dependencies
+# Install with: pip install -r requirements.txt
+
+# HTTP client (sync + async)
+httpx>=0.27.0
+
+# Configuration & validation
+pydantic>=2.7.0
+pydantic-settings>=2.3.0
+PyYAML>=6.0.1
+
+# Legacy Google / Argos translation (optional, kept for compatibility with original tool)
+deep-translator>=1.11.4
+# argostranslate>=1.9.6     # Uncomment for offline local translation
